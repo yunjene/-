@@ -1,0 +1,469 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  Wallet, 
+  TrendingUp, 
+  TrendingDown, 
+  PieChart, 
+  Target, 
+  Plus, 
+  Save, 
+  LogOut, 
+  Trash2,
+  AlertCircle
+} from 'lucide-react';
+
+// หมวดหมู่เริ่มต้น
+const EXPENSE_CATEGORIES = [
+  { id: 'food', name: 'อาหาร & เครื่องดื่ม', color: 'bg-red-400' },
+  { id: 'travel', name: 'การเดินทาง', color: 'bg-orange-400' },
+  { id: 'shopping', name: 'ช้อปปิ้ง', color: 'bg-pink-400' },
+  { id: 'bills', name: 'บิล & สาธารณูปโภค', color: 'bg-yellow-400' },
+  { id: 'entertainment', name: 'บันเทิง', color: 'bg-purple-400' },
+  { id: 'others', name: 'อื่นๆ', color: 'bg-gray-400' },
+];
+
+const INCOME_CATEGORIES = [
+  { id: 'salary', name: 'เงินเดือน', color: 'bg-green-500' },
+  { id: 'bonus', name: 'โบนัส', color: 'bg-emerald-400' },
+  { id: 'investment', name: 'การลงทุน', color: 'bg-teal-400' },
+  { id: 'others', name: 'รายรับอื่นๆ', color: 'bg-cyan-400' },
+];
+
+const App = () => {
+  // State หลักของแอป
+  const [currentPage, setCurrentPage] = useState('login'); // login, dashboard
+  const [username, setUsername] = useState('');
+  
+  // ข้อมูลธุรกรรม (เริ่มต้นว่างเปล่าตามโจทย์)
+  const [transactions, setTransactions] = useState([]);
+  
+  // เป้าหมายการออม
+  const [savingsGoal, setSavingsGoal] = useState({ target: 0, name: 'เงินออมของฉัน' });
+  const [isEditingGoal, setIsEditingGoal] = useState(false);
+  const [tempGoal, setTempGoal] = useState('');
+
+  // ฟอร์มข้อมูล
+  const [amount, setAmount] = useState('');
+  const [description, setDescription] = useState('');
+  const [type, setType] = useState('expense'); // income, expense
+  const [category, setCategory] = useState(EXPENSE_CATEGORIES[0].id);
+  const [error, setError] = useState('');
+
+  // การคำนวณยอดรวม
+  const totalIncome = transactions
+    .filter(t => t.type === 'income')
+    .reduce((acc, curr) => acc + curr.amount, 0);
+
+  const totalExpense = transactions
+    .filter(t => t.type === 'expense')
+    .reduce((acc, curr) => acc + curr.amount, 0);
+
+  const currentBalance = totalIncome - totalExpense;
+
+  // ฟังก์ชัน Login
+  const handleLogin = (e) => {
+    e.preventDefault();
+    if (username.trim()) {
+      setCurrentPage('dashboard');
+    }
+  };
+
+  // ฟังก์ชันบันทึกรายการ
+  const handleAddTransaction = (e) => {
+    e.preventDefault();
+    
+    // Validation: บังคับใส่ข้อมูล
+    if (!description.trim() || !amount) {
+      setError('กรุณาระบุชื่อรายการและจำนวนเงิน');
+      return;
+    }
+    if (parseFloat(amount) <= 0) {
+      setError('จำนวนเงินต้องมากกว่า 0');
+      return;
+    }
+
+    const newTransaction = {
+      id: Date.now(),
+      description,
+      amount: parseFloat(amount),
+      type,
+      category,
+      date: new Date().toISOString(),
+    };
+
+    setTransactions([newTransaction, ...transactions]);
+    
+    // Reset Form
+    setDescription('');
+    setAmount('');
+    setError('');
+    // ไม่รีเซ็ต category เพื่อความสะดวกในการกรอกต่อ
+  };
+
+  // ฟังก์ชันลบรายการ
+  const handleDelete = (id) => {
+    setTransactions(transactions.filter(t => t.id !== id));
+  };
+
+  // ฟังก์ชันตั้งเป้าหมาย
+  const handleSaveGoal = () => {
+    if (tempGoal && parseFloat(tempGoal) > 0) {
+      setSavingsGoal({ ...savingsGoal, target: parseFloat(tempGoal) });
+      setIsEditingGoal(false);
+    }
+  };
+
+  // จัดเตรียมข้อมูลกราฟ
+  const getCategoryAnalysis = () => {
+    const expenses = transactions.filter(t => t.type === 'expense');
+    const totalExp = expenses.reduce((acc, curr) => acc + curr.amount, 0);
+    
+    if (totalExp === 0) return [];
+
+    const grouped = expenses.reduce((acc, curr) => {
+      acc[curr.category] = (acc[curr.category] || 0) + curr.amount;
+      return acc;
+    }, {});
+
+    return Object.keys(grouped).map(catId => {
+      const catInfo = EXPENSE_CATEGORIES.find(c => c.id === catId) || { name: 'Unknown', color: 'bg-gray-300' };
+      return {
+        name: catInfo.name,
+        amount: grouped[catId],
+        percent: ((grouped[catId] / totalExp) * 100).toFixed(1),
+        color: catInfo.color
+      };
+    }).sort((a, b) => b.amount - a.amount);
+  };
+
+  // หน้า Login
+  if (currentPage === 'login') {
+    return (
+      <div className="min-h-screen bg-blue-50 flex items-center justify-center p-4 font-sans">
+        <div className="bg-white p-8 rounded-2xl shadow-xl w-full max-w-md border-t-4 border-blue-500">
+          <div className="text-center mb-8">
+            <div className="bg-blue-100 p-4 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-4">
+              <Wallet className="w-10 h-10 text-blue-600" />
+            </div>
+            <h1 className="text-3xl font-bold text-blue-900 mb-2">ช่วยเก็บตัง</h1>
+            <p className="text-gray-500">สมุดบันทึกการเงินส่วนตัวของคุณ</p>
+          </div>
+          
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">ชื่อผู้ใช้งาน</label>
+              <input
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="กรอกชื่อของคุณ..."
+                className="w-full px-4 py-3 rounded-lg border border-gray-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition"
+                required
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg transition shadow-lg shadow-blue-200"
+            >
+              เริ่มต้นใช้งาน
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // หน้า Dashboard
+  const categoryAnalysis = getCategoryAnalysis();
+  const savingsProgress = savingsGoal.target > 0 
+    ? Math.min((currentBalance / savingsGoal.target) * 100, 100) 
+    : 0;
+
+  return (
+    <div className="min-h-screen bg-blue-50 font-sans pb-10">
+      {/* Header */}
+      <header className="bg-white shadow-sm sticky top-0 z-10">
+        <div className="max-w-5xl mx-auto px-4 py-4 flex justify-between items-center">
+          <div className="flex items-center gap-3">
+            <div className="bg-blue-600 p-2 rounded-lg">
+              <Wallet className="w-6 h-6 text-white" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-blue-900">ช่วยเก็บตัง</h1>
+              <p className="text-xs text-gray-500">สวัสดี, คุณ {username}</p>
+            </div>
+          </div>
+          <button 
+            onClick={() => setCurrentPage('login')}
+            className="text-gray-400 hover:text-red-500 transition"
+          >
+            <LogOut className="w-5 h-5" />
+          </button>
+        </div>
+      </header>
+
+      <main className="max-w-5xl mx-auto px-4 py-6 space-y-6">
+        
+        {/* Summary Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl p-6 text-white shadow-lg shadow-blue-200">
+            <p className="text-blue-100 text-sm mb-1">เงินคงเหลือสุทธิ</p>
+            <h2 className="text-3xl font-bold">฿{currentBalance.toLocaleString()}</h2>
+            <div className="mt-4 flex items-center text-xs bg-white/20 w-fit px-2 py-1 rounded-full">
+              <Target className="w-3 h-3 mr-1" />
+              {currentBalance >= 0 ? 'สถานะการเงิน: ปกติ' : 'สถานะ: ติดลบ'}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-gray-500 text-sm">รายรับรวม</p>
+              <div className="bg-green-100 p-2 rounded-full">
+                <TrendingUp className="w-4 h-4 text-green-600" />
+              </div>
+            </div>
+            <h2 className="text-2xl font-bold text-gray-800">฿{totalIncome.toLocaleString()}</h2>
+          </div>
+
+          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-gray-500 text-sm">รายจ่ายรวม</p>
+              <div className="bg-red-100 p-2 rounded-full">
+                <TrendingDown className="w-4 h-4 text-red-600" />
+              </div>
+            </div>
+            <h2 className="text-2xl font-bold text-gray-800">฿{totalExpense.toLocaleString()}</h2>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left Column: Form & Savings */}
+          <div className="space-y-6">
+            
+            {/* Input Form */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+              <div className="p-4 border-b border-gray-100 bg-gray-50 flex gap-2">
+                <button 
+                  onClick={() => setType('income')}
+                  className={`flex-1 py-2 rounded-lg text-sm font-medium transition ${type === 'income' ? 'bg-green-500 text-white shadow-md' : 'bg-gray-200 text-gray-600 hover:bg-gray-300'}`}
+                >
+                  รายรับ
+                </button>
+                <button 
+                  onClick={() => setType('expense')}
+                  className={`flex-1 py-2 rounded-lg text-sm font-medium transition ${type === 'expense' ? 'bg-red-500 text-white shadow-md' : 'bg-gray-200 text-gray-600 hover:bg-gray-300'}`}
+                >
+                  รายจ่าย
+                </button>
+              </div>
+              
+              <div className="p-6">
+                <form onSubmit={handleAddTransaction} className="space-y-4">
+                  <div>
+                    <label className="text-xs font-bold text-gray-500 uppercase">จำนวนเงิน (บาท)</label>
+                    <input 
+                      type="number" 
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                      placeholder="0.00"
+                      className="w-full text-3xl font-bold text-gray-800 border-b-2 border-gray-200 focus:border-blue-500 outline-none py-2 bg-transparent placeholder-gray-300"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-gray-500 uppercase">รายการ</label>
+                    <input 
+                      type="text" 
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder="เช่น ข้าวกลางวัน, ค่ารถ..."
+                      className="w-full mt-1 p-3 bg-gray-50 rounded-lg border-none focus:ring-2 focus:ring-blue-100 outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-gray-500 uppercase">หมวดหมู่</label>
+                    <select 
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                      className="w-full mt-1 p-3 bg-gray-50 rounded-lg border-none focus:ring-2 focus:ring-blue-100 outline-none cursor-pointer"
+                    >
+                      {(type === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES).map(c => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {error && (
+                    <div className="flex items-center gap-2 text-red-500 text-sm bg-red-50 p-3 rounded-lg">
+                      <AlertCircle className="w-4 h-4" />
+                      {error}
+                    </div>
+                  )}
+
+                  <button 
+                    type="submit"
+                    className={`w-full py-3 rounded-xl font-bold text-white transition shadow-lg ${type === 'expense' ? 'bg-red-500 hover:bg-red-600 shadow-red-200' : 'bg-green-500 hover:bg-green-600 shadow-green-200'}`}
+                  >
+                    <div className="flex items-center justify-center gap-2">
+                      <Plus className="w-5 h-5" />
+                      บันทึกรายการ
+                    </div>
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            {/* Savings Goal */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+              <div className="flex justify-between items-start mb-4">
+                <div>
+                  <h3 className="font-bold text-gray-800 flex items-center gap-2">
+                    <Target className="w-5 h-5 text-blue-500" />
+                    เป้าหมายการออม
+                  </h3>
+                  <p className="text-xs text-gray-500">วางแผนอนาคตของคุณ</p>
+                </div>
+                {!isEditingGoal && (
+                  <button onClick={() => setIsEditingGoal(true)} className="text-xs text-blue-600 hover:underline">
+                    ตั้งเป้าหมาย
+                  </button>
+                )}
+              </div>
+
+              {isEditingGoal ? (
+                <div className="flex gap-2">
+                  <input 
+                    type="number" 
+                    placeholder="ระบุจำนวนเงิน..."
+                    className="flex-1 px-3 py-2 border rounded-lg text-sm"
+                    onChange={(e) => setTempGoal(e.target.value)}
+                  />
+                  <button onClick={handleSaveGoal} className="bg-blue-600 text-white px-3 py-2 rounded-lg text-sm">
+                    <Save className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {savingsGoal.target > 0 ? (
+                    <div className="space-y-2">
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">ความคืบหน้า</span>
+                        <span className="font-bold text-blue-600">{savingsProgress.toFixed(0)}%</span>
+                      </div>
+                      <div className="w-full bg-gray-100 rounded-full h-3 overflow-hidden">
+                        <div 
+                          className="bg-blue-500 h-3 rounded-full transition-all duration-500"
+                          style={{ width: `${savingsProgress}%` }}
+                        ></div>
+                      </div>
+                      <div className="flex justify-between text-xs text-gray-400 mt-1">
+                        <span>0</span>
+                        <span>เป้า: ฿{savingsGoal.target.toLocaleString()}</span>
+                      </div>
+                      <p className="text-sm text-gray-600 mt-2 text-center">
+                        อีก ฿{Math.max(0, savingsGoal.target - currentBalance).toLocaleString()} จะถึงเป้าหมาย!
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="text-center py-4 bg-blue-50 rounded-lg border border-dashed border-blue-200">
+                      <p className="text-sm text-blue-500">ยังไม่ได้ตั้งเป้าหมาย</p>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column: Chart & List */}
+          <div className="lg:col-span-2 space-y-6">
+            
+            {/* Analysis Chart */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+              <h3 className="font-bold text-gray-800 flex items-center gap-2 mb-6">
+                <PieChart className="w-5 h-5 text-purple-500" />
+                วิเคราะห์พฤติกรรมการจ่ายเงิน
+              </h3>
+              
+              {categoryAnalysis.length > 0 ? (
+                <div className="space-y-4">
+                  {categoryAnalysis.map((cat, idx) => (
+                    <div key={idx}>
+                      <div className="flex justify-between text-sm mb-1">
+                        <span className="font-medium text-gray-700">{cat.name}</span>
+                        <span className="text-gray-500">฿{cat.amount.toLocaleString()} ({cat.percent}%)</span>
+                      </div>
+                      <div className="w-full bg-gray-100 rounded-full h-2.5">
+                        <div 
+                          className={`h-2.5 rounded-full ${cat.color}`} 
+                          style={{ width: `${cat.percent}%` }}
+                        ></div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-10 text-gray-400">
+                  <PieChart className="w-12 h-12 mb-2 opacity-20" />
+                  <p>ยังไม่มีข้อมูลรายจ่าย</p>
+                </div>
+              )}
+            </div>
+
+            {/* Transaction List */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+              <div className="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
+                <h3 className="font-bold text-gray-800">รายการล่าสุด</h3>
+                <span className="text-xs bg-gray-200 px-2 py-1 rounded-full text-gray-600">
+                  {transactions.length} รายการ
+                </span>
+              </div>
+              
+              <div className="divide-y divide-gray-100 max-h-[400px] overflow-y-auto">
+                {transactions.length > 0 ? (
+                  transactions.map((t) => (
+                    <div key={t.id} className="p-4 hover:bg-gray-50 transition flex justify-between items-center group">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-10 h-10 rounded-full flex items-center justify-center ${t.type === 'income' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
+                          {t.type === 'income' ? <TrendingUp className="w-5 h-5" /> : <TrendingDown className="w-5 h-5" />}
+                        </div>
+                        <div>
+                          <p className="font-bold text-gray-800">{t.description}</p>
+                          <div className="flex items-center gap-2 text-xs text-gray-500">
+                            <span className="bg-gray-100 px-1.5 py-0.5 rounded">
+                              {(t.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).find(c => c.id === t.category)?.name}
+                            </span>
+                            <span>• {new Date(t.date).toLocaleDateString('th-TH')}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <span className={`font-bold ${t.type === 'income' ? 'text-green-600' : 'text-red-600'}`}>
+                          {t.type === 'income' ? '+' : '-'}฿{t.amount.toLocaleString()}
+                        </span>
+                        <button 
+                          onClick={() => handleDelete(t.id)}
+                          className="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-red-500 transition"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="py-10 text-center text-gray-400">
+                    <p>ยังไม่มีรายการบันทึก</p>
+                    <p className="text-sm">เริ่มจดบันทึกรายรับ-รายจ่ายรายการแรกกันเถอะ!</p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+};
+
+export default App;
